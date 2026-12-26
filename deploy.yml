@@ -1,0 +1,50 @@
+- name: Deploy hello app
+  hosts: local
+  vars:
+    app_dir: "{{ lookup('env', 'HOME') }}/hello-deploy"
+    image_name: hello-app
+    image_tag: ansible
+    app_port: 5002
+
+  tasks:
+    - name: Create the application directory
+      file:
+        path: "{{ app_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Copy the app files
+      copy:
+        src: "{{ item }}"
+        dest: "{{ app_dir }}/{{ item }}"
+        mode: "0644"
+      loop:
+        - app.py
+        - requirements.txt
+        - Dockerfile
+
+    - name: Build the image
+      community.docker.docker_image:
+        name: "{{ image_name }}"
+        tag: "{{ image_tag }}"
+        source: build
+        build:
+          path: "{{ app_dir }}"
+
+    - name: Run the container
+      community.docker.docker_container:
+        name: hello-ansible
+        image: "{{ image_name }}:{{ image_tag }}"
+        state: started
+        published_ports:
+          - "{{ app_port }}:5000"
+
+    - name: Check the app returns status 200
+      uri:
+        url: "http://localhost:{{ app_port }}"
+        status_code: 200
+      register: result
+      until: result.status == 200
+      retries: 5
+      delay: 3
+
